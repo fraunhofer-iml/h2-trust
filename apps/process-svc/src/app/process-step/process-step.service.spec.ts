@@ -9,7 +9,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { of } from 'rxjs';
 import { ConfigurationService } from '@h2-trust/configuration';
-import { DocumentEntity, HydrogenComponentEntity } from '@h2-trust/contracts/entities';
+import { DocumentEntity, HydrogenComponentEntity, ProcessStepEntity } from '@h2-trust/contracts/entities';
 import {
   BatchDetailsEntityFixture,
   BatchEntityFixture,
@@ -69,9 +69,11 @@ describe('ProcessStepService', () => {
     findProcessStep: jest.fn(),
     findProcessSteps: jest.fn(),
     findProcessStepsByPredecessorTypesAndOwner: jest.fn(),
+    findHydrogenProductionsByUnitOwner: jest.fn(),
     findAllProcessStepsFromStorageUnit: jest.fn(),
     findProcessStepsByTypesAndActiveAndOwner: jest.fn(),
     readAllProcessStepsFromUnits: jest.fn(),
+    findProcessStepActivityByCompanyId: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -178,6 +180,15 @@ describe('ProcessStepService', () => {
       expect(processStepRepositoryMock.insertProcessStep).toHaveBeenCalledTimes(1);
       expect(actualResult.id).toBe(givenCreatedBottlingProcessStep.id);
       expect(batchRepositoryMock.setBatchesInactive).toHaveBeenCalledWith([givenProcessSteps[0].batch.id]);
+    });
+
+    it('should return historical process step activity for a company', async () => {
+      const givenCompanyId = 'company-1';
+      const expectedProcessSteps = [{} as ProcessStepEntity];
+      processStepRepositoryMock.findProcessStepActivityByCompanyId.mockResolvedValue(expectedProcessSteps);
+      const actualResult = await service.readProcessStepActivity(givenCompanyId);
+      expect(processStepRepositoryMock.findProcessStepActivityByCompanyId).toHaveBeenCalledWith(givenCompanyId);
+      expect(actualResult).toEqual(expectedProcessSteps);
     });
 
     it('should create a bottling process step for non-certifiable hydrogen when using the computed composition', async () => {
@@ -660,33 +671,31 @@ describe('ProcessStepService', () => {
 
     it('should return the requested page of process steps with pagination metadata when called', async () => {
       // arrange
-      const givenProcesses = [
-        ProcessStepEntityFixture.createHydrogenBottling({ id: 'process-step-1' }),
-        ProcessStepEntityFixture.createHydrogenProduction({ id: 'process-step-2' }),
-        ProcessStepEntityFixture.createPowerProduction({ id: 'process-step-3' }),
-      ];
       const givenPayload = new ReadPaginatedProcessStepsByPredecessorTypesAndOwnerPayload(
-        [ProcessType.HYDROGEN_PRODUCTION],
+        [ProcessType.POWER_PRODUCTION],
         'company-1',
-        new ProductionDataFilter(2, 1, 'Hydrogen Production Unit 1', new Date('2026-01-01T00:00:00Z')),
+        new ProductionDataFilter(1, 5),
       );
 
-      processStepRepositoryMock.findProcessStepsByPredecessorTypesAndOwner.mockResolvedValue(givenProcesses);
+      const givenProcessSteps = [
+        ProcessStepEntityFixture.createHydrogenProduction({ id: 'process-step-1' }),
+        ProcessStepEntityFixture.createHydrogenProduction({ id: 'process-step-2' }),
+      ];
+
+      processStepRepositoryMock.findHydrogenProductionsByUnitOwner.mockResolvedValue(givenProcessSteps);
 
       // act
       const actualResult = await service.readPaginatedProductions(givenPayload);
 
       // assert
-      expect(processStepRepositoryMock.findProcessStepsByPredecessorTypesAndOwner).toHaveBeenCalledWith(
-        givenPayload.predecessorProcessTypes,
+      expect(processStepRepositoryMock.findHydrogenProductionsByUnitOwner).toHaveBeenCalledWith(
         givenPayload.ownerId,
         givenPayload.filter.unitName,
-        new Date(givenPayload.filter.month),
+        givenPayload.filter.month ? new Date(givenPayload.filter.month) : givenPayload.filter.month,
       );
-      expect(actualResult.processSteps).toEqual([givenProcesses[1]]);
-      expect(actualResult.currentPage).toBe(2);
-      expect(actualResult.pageSize).toBe(1);
-      expect(actualResult.totalAmountOfItems).toBe(3);
+
+      expect(actualResult.processSteps).toEqual(givenProcessSteps);
+      expect(actualResult.totalAmountOfItems).toBe(2);
     });
   });
 

@@ -159,6 +159,10 @@ export class ProcessStepService {
     return this.processStepRepository.insertManyProcessSteps(payload.processSteps);
   }
 
+  public async readProcessStepActivity(companyId: string): Promise<ProcessStepEntity[]> {
+    return this.processStepRepository.findProcessStepActivityByCompanyId(companyId);
+  }
+
   public async readProcessStep(processStepId: string): Promise<ProcessStepEntity> {
     const processStep: ProcessStepEntity = await this.processStepRepository.findProcessStep(processStepId);
 
@@ -259,8 +263,7 @@ export class ProcessStepService {
     if (payload.filter.pageSize <= 0) {
       throw new ValidationException(`pageSize must be greater than 0, got ${payload.filter.pageSize}`);
     }
-    const processes: ProcessStepEntity[] = await this.processStepRepository.findProcessStepsByPredecessorTypesAndOwner(
-      payload.predecessorProcessTypes,
+    const processes = await this.processStepRepository.findHydrogenProductionsByUnitOwner(
       payload.ownerId,
       payload.filter.unitName,
       payload.filter.month ? new Date(payload.filter.month) : payload.filter.month,
