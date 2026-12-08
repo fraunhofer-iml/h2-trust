@@ -9,7 +9,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CsvDocumentEntity } from '@h2-trust/contracts/entities';
-import { CsvContentType, PowerPurchaseAgreementStatus } from '@h2-trust/domain';
+import { CsvContentType, CsvDocumentIntegrityStatus, PowerPurchaseAgreementStatus } from '@h2-trust/domain';
 import { PrismaService } from '../prisma.service';
 import { wrapPrismaError } from './prisma-error.wrapper';
 
@@ -103,6 +103,25 @@ export class CsvImportRepository {
     const client = tx ?? this.prismaService;
     await client.csvDocument
       .updateMany({ where: { id: { in: csvDocumentIds } }, data: { transactionHash } })
+      .catch(wrapPrismaError);
+  }
+
+  async updateVerificationResult(
+    documentId: string,
+    status: CsvDocumentIntegrityStatus,
+    message: string,
+    transactionHash: string | null,
+  ): Promise<void> {
+    await this.prismaService.csvDocument
+      .update({
+        where: { id: documentId },
+        data: {
+          verificationStatus: status,
+          verificationMessage: message,
+          verifiedAt: new Date(),
+          verifiedTransactionHash: transactionHash,
+        },
+      })
       .catch(wrapPrismaError);
   }
 

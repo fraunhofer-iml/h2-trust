@@ -68,6 +68,11 @@ model CsvDocument {
   amount          Decimal  @db.Decimal(18, 6)
   transactionHash String?
 
+  verificationStatus      String?
+  verificationMessage     String?
+  verifiedAt              DateTime?
+  verifiedTransactionHash String?
+
   csvImport   CsvImport @relation(fields: [csvImportId], references: [id])
   csvImportId String
 

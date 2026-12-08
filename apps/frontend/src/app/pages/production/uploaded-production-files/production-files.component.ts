@@ -26,7 +26,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { RouterModule } from '@angular/router';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 import { ProcessedCsvDto } from '@h2-trust/contracts/dtos';
-import { BatchType, CsvContentType, MeasurementUnit } from '@h2-trust/domain';
+import { BatchType, CsvContentType, CsvDocumentIntegrityStatus, MeasurementUnit } from '@h2-trust/domain';
 import { CsvContentTypeChipComponent } from '../../../layout/chips/csv-content-type-chip.component';
 import { VerificationStatusChipComponent } from '../../../layout/chips/verification-status-chip.component';
 import { H2TrustRouterLinks } from '../../../shared/constants/router-links';
@@ -190,7 +190,11 @@ export class ProductionFilesComponent implements AfterViewInit {
     this.selection.select(...this.dataSource.data);
   }
 
-  getStatus(id: string) {
-    return this.resultStore.getVerificationResult(id)?.status;
+  getStatus(file: ProcessedCsvDto): CsvDocumentIntegrityStatus | undefined {
+    return file.verificationStatus ?? this.resultStore.getVerificationResult(file.id)?.status;
+  }
+
+  getVerificationMessage(file: ProcessedCsvDto): string | undefined {
+    return file.verificationMessage ?? this.resultStore.getVerificationResult(file.id)?.message;
   }
 }
