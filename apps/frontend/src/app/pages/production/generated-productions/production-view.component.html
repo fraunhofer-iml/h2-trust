@@ -102,7 +102,7 @@
         [pageSizeOptions]="[5, 10, 25, 100]"
         [length]="totalItems"
         [pageSize]="pagination().pageSize"
-        [pageIndex]="0"
+        [pageIndex]="pagination().pageIndex"
         aria-label="Select page of users"
         (page)="onPageChange($event)"
       ></mat-paginator>

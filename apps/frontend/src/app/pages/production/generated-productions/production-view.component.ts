@@ -76,6 +76,7 @@ export class ProductionViewComponent implements AfterViewInit {
     'producedAmount',
     'rfnboType',
   ];
+  private readonly paginationStorageKey = 'h2-trust.pagination.production-data';
   protected readonly MeasurementUnit = MeasurementUnit;
   dataSource: MatTableDataSource<ProductionOverviewDto> = new MatTableDataSource<ProductionOverviewDto>();
   totalItems = 0;
@@ -88,9 +89,10 @@ export class ProductionViewComponent implements AfterViewInit {
     month: null,
   });
 
-  pagination = signal<PaginationModel>({
-    pageIndex: 0,
-    pageSize: 5,
+  pagination = signal<PaginationModel>(this.getStoredPagination());
+
+  protected readonly persistPaginationEffect = effect(() => {
+    localStorage.setItem(this.paginationStorageKey, JSON.stringify(this.pagination()));
   });
 
   filterForm = form(this.filterModel, (schemaPath) => {
@@ -136,6 +138,31 @@ export class ProductionViewComponent implements AfterViewInit {
       }
     };
     this.dataSource.sort = this.sort;
+  }
+
+  private getStoredPagination(): PaginationModel {
+    const storedPagination = localStorage.getItem(this.paginationStorageKey);
+
+    if (!storedPagination) {
+      return {
+        pageIndex: 0,
+        pageSize: 5,
+      };
+    }
+
+    try {
+      const parsedPagination = JSON.parse(storedPagination) as Partial<PaginationModel>;
+
+      return {
+        pageIndex: parsedPagination.pageIndex ?? 0,
+        pageSize: parsedPagination.pageSize ?? 5,
+      };
+    } catch {
+      return {
+        pageIndex: 0,
+        pageSize: 5,
+      };
+    }
   }
 
   protected readonly productionTableEffect = effect(() => {

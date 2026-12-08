@@ -105,8 +105,9 @@
     </table>
     <mat-paginator
       [pageSizeOptions]="[5, 10, 25, 100]"
-      [pageSize]="5"
-      aria-label="Select page of process step activity"
+      [pageSize]="pagination().pageSize"
+      [pageIndex]="pagination().pageIndex"
+      aria-label="Select page of transferred hydrogen"
     ></mat-paginator>
   }
 </div>
