@@ -10,10 +10,34 @@ import { PercentPipe } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import * as echarts from 'echarts';
-import { DefaultLabelFormatterCallbackParams, EChartsOption, LegendComponentOption, PieSeriesOption } from 'echarts';
+import { DefaultLabelFormatterCallbackParams, EChartsOption, PieSeriesOption } from 'echarts';
+import type { ECharts } from 'echarts/core';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import { EmissionForProcessStepDto, EmissionProcessStepType } from '@h2-trust/contracts/dtos';
 import { CalculationTopic, EmissionStringConstants, MeasurementUnit } from '@h2-trust/domain';
+
+interface LegendEntry {
+  name: string;
+  description: string;
+  color: string;
+  seriesIndex: number;
+  dataIndex: number;
+}
+
+interface LegendGroup {
+  type: EmissionProcessStepType;
+  heading: string;
+  entries: LegendEntry[];
+}
+
+interface VisibleEmissionItems {
+  all: EmissionForProcessStepDto[];
+  regulatory: EmissionForProcessStepDto[];
+  application: EmissionForProcessStepDto[];
+}
+
+const REGULATORY_SERIES_INDEX = 0;
+const APPLICATION_SERIES_INDEX = 1;
 
 @Component({
   selector: 'app-emission-pie-chart',
@@ -27,18 +51,39 @@ export class EmissionPieChartComponent {
 
   data = input<EmissionForProcessStepDto[]>([]);
   availableCalculationTopics = input<CalculationTopic[]>([]);
-  chartData$ = computed(() => this.toChartData(this.data(), this.availableCalculationTopics()));
+  private readonly visibleItems$ = computed(() => this.getVisibleItems(this.data(), this.availableCalculationTopics()));
+  chartData$ = computed(() => this.toChartData(this.visibleItems$()));
+  legendGroups$ = computed(() => this.toLegendGroups(this.visibleItems$()));
 
   readonly headings: Record<EmissionProcessStepType, string> = {
     APPLICATION: 'Emissions according to Proof of Origin',
     REGULATORY: 'Emissions according to RED III',
   };
 
-  private toChartData(
+  private readonly outerColors = ['#d2e5eb', '#6aa7b4', '#1f6a79'];
+  private readonly innerColors = ['#a8d0bf', '#85b8a6', '#689f8e', '#40665b', '#3c605c'];
+
+  private chart?: ECharts;
+
+  onChartInit(chart: ECharts): void {
+    this.chart = chart;
+  }
+
+  onLegendEnter(entry: LegendEntry): void {
+    this.chart?.dispatchAction({ type: 'highlight', seriesIndex: entry.seriesIndex, dataIndex: entry.dataIndex });
+    this.chart?.dispatchAction({ type: 'showTip', seriesIndex: entry.seriesIndex, dataIndex: entry.dataIndex });
+  }
+
+  onLegendLeave(entry: LegendEntry): void {
+    this.chart?.dispatchAction({ type: 'downplay', seriesIndex: entry.seriesIndex, dataIndex: entry.dataIndex });
+    this.chart?.dispatchAction({ type: 'hideTip' });
+  }
+
+  private getVisibleItems(
     emissionItems: EmissionForProcessStepDto[],
     availableCalculationTopics: CalculationTopic[],
-  ): EChartsOption {
-    const visibleEmissionItems = emissionItems.filter((item) => {
+  ): VisibleEmissionItems {
+    const all = emissionItems.filter((item) => {
       if (item.processStepType === 'REGULATORY') {
         return true;
       }
@@ -48,40 +93,54 @@ export class EmissionPieChartComponent {
       return topic !== undefined && availableCalculationTopics.includes(topic);
     });
 
-    const applicationItems = visibleEmissionItems.filter(
-      (item) => item.processStepType === 'APPLICATION' && item.amount > 0,
-    );
+    return {
+      all,
+      regulatory: all.filter((item) => item.processStepType === 'REGULATORY' && item.amount > 0),
+      application: all.filter((item) => item.processStepType === 'APPLICATION' && item.amount > 0),
+    };
+  }
 
-    const regulatoryItems = visibleEmissionItems.filter(
-      (item) => item.processStepType === 'REGULATORY' && item.amount > 0,
-    );
-    const chartOption: EChartsOption = this.getChartOption(regulatoryItems, applicationItems);
+  private toChartData(items: VisibleEmissionItems): EChartsOption {
+    const chartOption: EChartsOption = this.getChartOption();
 
-    if (applicationItems.length === 0) {
+    if (items.application.length === 0) {
       chartOption.title = { text: 'Keine Daten' };
     } else {
-      const outerColors = ['#d2e5eb', '#6aa7b4', '#1f6a79'];
-      const innerColors = ['#a8d0bf', '#85b8a6', '#689f8e', '#40665b', '#3c605c'];
+      const outerPie = this.createPieSeries(['37%', '55%'], 'outer', items.regulatory, this.outerColors, items.all);
 
-      const outerPie = this.createPieSeries(
-        ['40%', '60%'],
-        'outer',
-        regulatoryItems,
-        outerColors,
-        visibleEmissionItems,
-      );
+      const innerPie = this.createPieSeries(['10%', '32%'], 'inner', items.application, this.innerColors, items.all);
 
-      const innerPie = this.createPieSeries(
-        ['10%', '35%'],
-        'inner',
-        applicationItems,
-        innerColors,
-        visibleEmissionItems,
-      );
-      chartOption.series = [outerPie, innerPie];
+      const series: PieSeriesOption[] = [];
+      series[REGULATORY_SERIES_INDEX] = outerPie;
+      series[APPLICATION_SERIES_INDEX] = innerPie;
+      chartOption.series = series;
     }
 
     return chartOption;
+  }
+
+  private toLegendGroups(items: VisibleEmissionItems): LegendGroup[] {
+    const toEntries = (list: EmissionForProcessStepDto[], colors: string[], seriesIndex: number): LegendEntry[] =>
+      list.map((item, index) => ({
+        name: item.name,
+        description: item.description,
+        color: colors[index],
+        seriesIndex,
+        dataIndex: index,
+      }));
+
+    return [
+      {
+        type: 'REGULATORY',
+        heading: this.headings.REGULATORY,
+        entries: toEntries(items.regulatory, this.outerColors, REGULATORY_SERIES_INDEX),
+      },
+      {
+        type: 'APPLICATION',
+        heading: this.headings.APPLICATION,
+        entries: toEntries(items.application, this.innerColors, APPLICATION_SERIES_INDEX),
+      },
+    ];
   }
 
   private getDefaultPieSeries(radius: [string | number, string]): PieSeriesOption {
@@ -132,16 +191,9 @@ export class EmissionPieChartComponent {
     return `${params.marker} ${params.name} (${description}): ${params.value} ${MeasurementUnit.G_CO2} (${percent})`;
   };
 
-  private readonly getChartOption = (
-    regulatoryItems: EmissionForProcessStepDto[],
-    applicationItems: EmissionForProcessStepDto[],
-  ): EChartsOption => ({
+  private readonly getChartOption = (): EChartsOption => ({
     title: { text: '' },
     tooltip: {},
-    legend: [
-      ...this.buildLegendGroup('REGULATORY', regulatoryItems, '16%'),
-      ...this.buildLegendGroup('APPLICATION', applicationItems, '50%'),
-    ],
     series: [],
   });
 
@@ -158,6 +210,16 @@ export class EmissionPieChartComponent {
       position: position,
       formatter: (params) => this.percentPipe.transform((params.percent ?? 0) / 100, '1.0-1') ?? '',
     };
+    pieSeries.emphasis = {
+      scale: true,
+      scaleSize: 6,
+      label: {
+        show: true,
+        fontSize: 16,
+        fontWeight: 'bold',
+        formatter: (params) => this.percentPipe.transform((params.percent ?? 0) / 100, '1.2-2') ?? '',
+      },
+    };
     pieSeries.data = data.map((item, index) => ({
       value: +item.amount.toFixed(2),
       name: item.name,
@@ -165,45 +227,5 @@ export class EmissionPieChartComponent {
     }));
     pieSeries.tooltip = { formatter: (params) => this.tooltipFormatter(params, totalItems) };
     return pieSeries;
-  }
-
-  private buildLegendGroup(
-    type: EmissionProcessStepType,
-    items: EmissionForProcessStepDto[],
-    top: string,
-  ): LegendComponentOption[] {
-    return [
-      {
-        data: [type],
-        top: type === 'REGULATORY' ? '10%' : '44%',
-        left: '56%',
-        selectedMode: false,
-        icon: 'none',
-        itemWidth: 0,
-        itemHeight: 0,
-        itemGap: 0,
-        textStyle: {
-          color: '#787a78',
-          fontSize: 12,
-          fontWeight: 'bolder',
-        },
-        formatter: (type) => {
-          return this.headings[type as EmissionProcessStepType];
-        },
-      },
-      {
-        left: '56%',
-        top,
-        show: true,
-        selectedMode: false,
-        orient: 'vertical',
-        textStyle: { color: '#ababab' },
-        data: items.map((i) => i.name),
-        formatter: (name: string) => {
-          const item = items.find((i) => i.name === name);
-          return `${name} (${item?.description})`;
-        },
-      },
-    ];
   }
 }
