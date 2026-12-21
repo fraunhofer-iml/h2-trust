@@ -20,7 +20,7 @@ export interface CsvHeaderCheck {
 }
 
 export function readCsvHeaderColumns(text: string): string[] {
-  const firstLine = text.replace(/^﻿/, '').split(/\r?\n/, 1)[0] ?? '';
+  const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
   const unquote = (value: string) => value.replace(/^"(.*)"$/, '$1');
   return firstLine
     .split(',')
