@@ -11,12 +11,12 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { QueryClient } from '@tanstack/angular-query-experimental';
-import { QueryKeyPrefix } from 'apps/frontend/src/app/shared/queries/shared-query-keys';
 import { toast } from 'ngx-sonner';
 import { ProcessedCsvDto } from '@h2-trust/contracts/dtos';
 import { CsvDocumentIntegrityStatus } from '@h2-trust/domain';
 import { BaseSheetComponent } from '../../../../layout/sheet/sheet.component';
 import { CompactPipe } from '../../../../shared/pipes/compact-pipe';
+import { QueryKeyPrefix } from '../../../../shared/queries/shared-query-keys';
 import { ProductionService } from '../../../../shared/services/production/production.service';
 import { VerificationResultStore } from '../../../../shared/store/verification-result.store';
 
