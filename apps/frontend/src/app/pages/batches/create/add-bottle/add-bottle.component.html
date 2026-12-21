@@ -20,20 +20,27 @@
 
         <mat-form-field appearance="outline" class="col-span-3">
           <mat-label>Executing Unit</mat-label>
-          <mat-select formControlName="executingUnit" placeholder="Select a Unit" #executingUnit>
-            @for (unit of getUnitsForSelectedProcessType(); track unit) {
-              <mat-option (click)="changeValue()" [value]="unit" [disabled]="!unit.active">{{ unit.name }} </mat-option>
+          <mat-select
+            formControlName="executingUnit"
+            placeholder="Select a Unit"
+            [compareWith]="compareById"
+            #executingUnit
+          >
+            @for (unit of getUnitsForSelectedProcessType(); track unit.id) {
+              <mat-option [value]="unit" [disabled]="!unit.active">{{ unit.name }} </mat-option>
             }
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline" class="col-span-3">
           <mat-label>Predecessor Unit</mat-label>
-          <mat-select formControlName="predecessorUnit" placeholder="Select a Unit" #predecessorUnit>
-            @for (unit of getNonEmptyUnits(); track unit) {
-              <mat-option
-                (click)="changeValue()"
-                [value]="unit"
-                [disabled]="!unit.active || (bottleFormGroup.value.amount ?? 0) > unit.filling"
+          <mat-select
+            formControlName="predecessorUnit"
+            placeholder="Select a Unit"
+            [compareWith]="compareById"
+            #predecessorUnit
+          >
+            @for (unit of getNonEmptyUnits(); track unit.id) {
+              <mat-option [value]="unit" [disabled]="!unit.active || (bottleFormGroup.value.amount ?? 0) > unit.filling"
                 >{{ unit.name }} ({{ unit.filling | unit: MeasurementUnit.KG }})
               </mat-option>
             }
@@ -41,9 +48,9 @@
         </mat-form-field>
         <mat-form-field appearance="outline" class="col-span-3">
           <mat-label>Recipients</mat-label>
-          <mat-select formControlName="recipient" placeholder="Select a Recipient">
+          <mat-select formControlName="recipient" placeholder="Select a Recipient" [compareWith]="compareById">
             @if (recipientsQuery.isSuccess() && recipientsQuery.data().length) {
-              @for (recipient of recipientsQuery.data(); track recipient) {
+              @for (recipient of recipientsQuery.data(); track recipient.id) {
                 <mat-option [value]="recipient">{{ recipient.name }}</mat-option>
               }
             } @else {
@@ -96,6 +103,8 @@
             <mat-error>Amount is required.</mat-error>
           } @else if (bottleFormGroup.controls.amount.hasError('min')) {
             <mat-error>Amount must be greater than 0.</mat-error>
+          } @else if (bottleFormGroup.controls.amount.hasError('exceedsAvailableAmount')) {
+            <mat-error>Amount exceeds the available hydrogen of the predecessor unit.</mat-error>
           }
         </mat-form-field>
       </div>

@@ -8,7 +8,15 @@
 
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
-import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormControl,
+  FormGroup,
+  FormsModule,
+  ReactiveFormsModule,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
@@ -105,10 +113,37 @@ export class AddBottleComponent {
       type !== ProcessType.HYDROGEN_PRODUCTION,
   );
 
+  private readonly emissionValidators = [Validators.required, Validators.min(0)];
+
+  private readonly amountWithinPredecessorUnitValidator: ValidatorFn = (control: AbstractControl) => {
+    const amount = control.value as number | null | undefined;
+    const predecessorUnit = this.bottleFormGroup?.controls.predecessorUnit.value;
+
+    if (amount && predecessorUnit && amount > predecessorUnit.filling) {
+      return {
+        exceedsAvailableAmount: {
+          availableAmount: predecessorUnit.filling,
+          requestedAmount: amount,
+          unitName: predecessorUnit.name,
+        },
+      };
+    }
+    return null;
+  };
+
+  protected readonly compareById = (
+    a: { id: string } | null | undefined,
+    b: { id: string } | null | undefined,
+  ): boolean => (a && b ? a.id === b.id : a === b);
+
   bottleFormGroup: FormGroup<BottlingForm> = new FormGroup({
     date: new FormControl<Date | undefined>(new Date(), Validators.required),
     time: new FormControl<Date | undefined>(new Date(), Validators.required),
-    amount: new FormControl<number | undefined>(undefined, [Validators.required, Validators.min(1)]),
+    amount: new FormControl<number | undefined>(undefined, [
+      Validators.required,
+      Validators.min(1),
+      this.amountWithinPredecessorUnitValidator,
+    ]),
     recipient: new FormControl<UserDto | undefined>(undefined, Validators.required),
     predecessorUnit: new FormControl<ComponentsOverviewDto | undefined>(undefined, Validators.required),
     executingUnit: new FormControl<ComponentsOverviewDto | undefined>(undefined, Validators.required),
@@ -118,14 +153,8 @@ export class AddBottleComponent {
     grid_power: new FormControl<number | null>(null),
     compressed_air: new FormControl<number | null>(null),
     nitrogen: new FormControl<number | null>(null),
-    processType: new FormControl<ProcessType | null>(null),
+    processType: new FormControl<ProcessType | null>(null, Validators.required),
   });
-
-  changeValue() {
-    this.selectedChartData = this.bottleFormGroup.value?.predecessorUnit
-      ? [this.bottleFormGroup.value?.predecessorUnit]
-      : [];
-  }
 
   ngOnInit() {
     invalidateByQueryPrefixes(this.queryClient, [QueryKeyPrefix.COMPONENT_OVERVIEW]);
@@ -163,18 +192,23 @@ export class AddBottleComponent {
   }));
 
   constructor() {
-    this.bottleFormGroup.controls.processType.valueChanges.subscribe((processType) =>
-      this.onProcessTypeChange(processType),
-    );
+    this.bottleFormGroup.controls.processType.valueChanges.subscribe(() => {
+      this.bottleFormGroup.controls.executingUnit.reset();
+      this.updateEmissionValidators();
+    });
+
+    this.bottleFormGroup.controls.executingUnit.valueChanges.subscribe(() => {
+      this.updateEmissionValidators();
+    });
 
     this.bottleFormGroup.controls.amount.valueChanges.subscribe(() => {
-      this.onAmountChange();
+      this.bottleFormGroup.controls.type.reset();
     });
 
     this.bottleFormGroup.controls.predecessorUnit.valueChanges.subscribe((unit) => {
       this.updateSelectedChartData(unit);
       this.bottleFormGroup.controls.type.reset();
-      this.validateAmountAgainstPredecessorUnit();
+      this.bottleFormGroup.controls.amount.updateValueAndValidity({ emitEvent: false });
     });
   }
 
@@ -258,95 +292,36 @@ export class AddBottleComponent {
     return pickedDate;
   }
 
-  private onProcessTypeChange(processType: ProcessType | null) {
-    if (!processType) return;
+  private updateEmissionValidators(): void {
+    const processType = this.bottleFormGroup.controls.processType.value;
+    const needsPower =
+      processType === ProcessType.HYDROGEN_COMPRESSION ||
+      processType === ProcessType.HYDROGEN_BOTTLING ||
+      processType === ProcessType.HYDROGEN_END_USE;
+    const needsGases = processType === ProcessType.HYDROGEN_BOTTLING || processType === ProcessType.HYDROGEN_END_USE;
 
-    const selectedProcessType: ProcessType = this.bottleFormGroup.controls.processType.value as ProcessType;
+    const requiredFields = {
+      distance: this.isHydrogenTrailerTransport(),
+      renewable_power: needsPower,
+      grid_power: needsPower,
+      compressed_air: needsGases,
+      nitrogen: needsGases,
+    };
 
-    const distanceControl = this.bottleFormGroup.controls.distance;
-    const renewablePowerControl = this.bottleFormGroup.controls.renewable_power;
-    const gridPowerControl = this.bottleFormGroup.controls.grid_power;
-    const compressedAirControl = this.bottleFormGroup.controls.compressed_air;
-    const nitrogenControl = this.bottleFormGroup.controls.nitrogen;
-
-    if (this.isHydrogenTrailerTransport()) {
-      distanceControl.addValidators([Validators.required, Validators.min(0)]);
-      renewablePowerControl.removeValidators([Validators.required, Validators.min(0)]);
-      renewablePowerControl.setValue(null);
-      gridPowerControl.removeValidators([Validators.required, Validators.min(0)]);
-      gridPowerControl.setValue(null);
-      compressedAirControl.removeValidators([Validators.required, Validators.min(0)]);
-      compressedAirControl.setValue(null);
-      nitrogenControl.removeValidators([Validators.required, Validators.min(0)]);
-      nitrogenControl.setValue(null);
+    for (const [name, required] of Object.entries(requiredFields) as [keyof typeof requiredFields, boolean][]) {
+      const control = this.bottleFormGroup.controls[name];
+      if (required) {
+        control.setValidators(this.emissionValidators);
+      } else {
+        control.clearValidators();
+        control.setValue(null, { emitEvent: false });
+      }
+      control.updateValueAndValidity({ emitEvent: false });
     }
-    if (selectedProcessType === ProcessType.HYDROGEN_STORAGE) {
-      distanceControl.removeValidators([Validators.required, Validators.min(0)]);
-      distanceControl.setValue(null);
-      renewablePowerControl.removeValidators([Validators.required, Validators.min(0)]);
-      renewablePowerControl.setValue(null);
-      gridPowerControl.removeValidators([Validators.required, Validators.min(0)]);
-      gridPowerControl.setValue(null);
-      compressedAirControl.removeValidators([Validators.required, Validators.min(0)]);
-      compressedAirControl.setValue(null);
-      nitrogenControl.removeValidators([Validators.required, Validators.min(0)]);
-      nitrogenControl.setValue(null);
-    }
-    if (selectedProcessType === ProcessType.HYDROGEN_BOTTLING) {
-      renewablePowerControl.addValidators([Validators.required, Validators.min(0)]);
-      gridPowerControl.addValidators([Validators.required, Validators.min(0)]);
-      compressedAirControl.addValidators([Validators.required, Validators.min(0)]);
-      nitrogenControl.addValidators([Validators.required, Validators.min(0)]);
-      distanceControl.removeValidators([Validators.required, Validators.min(0)]);
-      distanceControl.setValue(null);
-    }
-    if (
-      selectedProcessType === ProcessType.HYDROGEN_COMPRESSION ||
-      selectedProcessType === ProcessType.HYDROGEN_END_USE
-    ) {
-      renewablePowerControl.addValidators([Validators.required, Validators.min(0)]);
-      gridPowerControl.addValidators([Validators.required, Validators.min(0)]);
-      distanceControl.removeValidators([Validators.required, Validators.min(0)]);
-      distanceControl.setValue(null);
-      compressedAirControl.removeValidators([Validators.required, Validators.min(0)]);
-      compressedAirControl.setValue(null);
-      nitrogenControl.removeValidators([Validators.required, Validators.min(0)]);
-      nitrogenControl.setValue(null);
-    }
-
-    distanceControl.updateValueAndValidity();
-    renewablePowerControl.updateValueAndValidity();
-    gridPowerControl.updateValueAndValidity();
-    compressedAirControl.updateValueAndValidity();
-    nitrogenControl.updateValueAndValidity();
   }
 
   private updateSelectedChartData(unit: ComponentsOverviewDto | null | undefined): void {
     this.selectedChartData = unit ? [unit] : [];
-  }
-
-  private onAmountChange(): void {
-    this.bottleFormGroup.controls.type.reset();
-    this.validateAmountAgainstPredecessorUnit();
-  }
-
-  private validateAmountAgainstPredecessorUnit(): void {
-    const amountControl = this.bottleFormGroup.controls.amount;
-    const predecessorUnit = this.bottleFormGroup.controls.predecessorUnit.value;
-    const amount = amountControl.value;
-
-    const errors = { ...(amountControl.errors ?? {}) };
-    delete errors['exceedsAvailableAmount'];
-
-    if (amount && predecessorUnit && amount > predecessorUnit.filling) {
-      errors['exceedsAvailableAmount'] = {
-        availableAmount: predecessorUnit.filling,
-        requestedAmount: amount,
-        unitName: predecessorUnit.name,
-      };
-    }
-
-    amountControl.setErrors(Object.keys(errors).length > 0 ? errors : null);
   }
 
   displayComposition(hydrogenComposition: HydrogenComponentDto[]) {
