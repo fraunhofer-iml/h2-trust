@@ -28,7 +28,9 @@ export async function parseAccountingPeriodCsvBuffer(
       const normalizedColumns = header.map((h) => h.trim().replace(/^\uFEFF/, ''));
       for (const column of columns) {
         if (!normalizedColumns.includes(column)) {
-          throw new ValidationException(`Missing required column: ${column}`);
+          throw new ValidationException(
+            `Missing required column: ${column}. Found columns: ${normalizedColumns.join(', ') || '(none)'}.`,
+          );
         }
       }
       return normalizedColumns;

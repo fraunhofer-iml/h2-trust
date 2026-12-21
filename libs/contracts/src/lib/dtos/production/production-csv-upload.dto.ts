@@ -7,7 +7,7 @@
  */
 
 import { Transform } from 'class-transformer';
-import { ArrayNotEmpty, IsArray, IsEnum, IsNotEmpty, IsString, IsTimeZone } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsEnum, IsNotEmpty, IsOptional, IsString, IsTimeZone } from 'class-validator';
 import { CsvContentType } from '@h2-trust/domain';
 
 export class ProductionCSVUploadDto {
@@ -21,6 +21,12 @@ export class ProductionCSVUploadDto {
   @IsEnum(CsvContentType)
   @IsNotEmpty()
   csvContentType: CsvContentType;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined || Array.isArray(value) ? value : [value]))
+  @IsArray()
+  @IsEnum(CsvContentType, { each: true })
+  csvContentTypes?: CsvContentType | CsvContentType[];
 
   @IsString()
   @IsNotEmpty()

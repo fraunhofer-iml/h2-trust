@@ -48,6 +48,7 @@ export class BlockchainService {
   readonly smartContractAddress?: string;
 
   private readonly contract?: ProofStorageContract;
+  private signer?: NonceManager;
   private readonly logger = new Logger(this.constructor.name);
 
   constructor(configurationService: ConfigurationService) {
@@ -76,9 +77,9 @@ export class BlockchainService {
 
     const provider = new JsonRpcProvider(this.endpointUrl);
     const wallet = new Wallet(privateKey, provider);
-    const signer = new NonceManager(wallet);
+    this.signer = new NonceManager(wallet);
 
-    return new Contract(this.smartContractAddress, abi, signer) as unknown as ProofStorageContract;
+    return new Contract(this.smartContractAddress, abi, this.signer) as unknown as ProofStorageContract;
   }
 
   async storeProofs(proofEntries: ProofEntry[]): Promise<string> {
@@ -96,6 +97,7 @@ export class BlockchainService {
       tx = await this.contract.storeProofs(proofEntries);
       await tx.wait();
     } catch (error) {
+      this.signer?.reset();
       throw new BlockchainException(ErrorCode.BLOCKCHAIN_STORE_FAILED, 'Blockchain transaction failed', error);
     }
 

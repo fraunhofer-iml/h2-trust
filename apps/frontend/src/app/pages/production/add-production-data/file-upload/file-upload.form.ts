@@ -7,5 +7,10 @@
  */
 
 import { FormControl, FormGroup } from '@angular/forms';
+import { CsvContentType } from '@h2-trust/domain';
 
-export type FileForm = FormGroup<{ file: FormControl<File | null>; unitId: FormControl<string | null> }>;
+export type FileForm = FormGroup<{
+  file: FormControl<File | null>;
+  unitId: FormControl<string | null>;
+  type: FormControl<CsvContentType>;
+}>;

@@ -34,6 +34,7 @@ export class CsvImportProcessingService {
 
   async parseAndUploadFiles(unitFileImports: UnitFileImport[], timeZone: string): Promise<ParsedImport[]> {
     assertValidTimeZone(timeZone);
+    this.assertNoDuplicateFiles(unitFileImports);
     return Promise.all(
       unitFileImports.map(async (ufi) => {
         const headers = CsvImportProcessingService.validHeaders[ufi.productionType];
@@ -47,7 +48,18 @@ export class CsvImportProcessingService {
           );
         }
 
-        const accountingPeriods = await parseAccountingPeriodCsvBuffer(buffer, headers, timeZone);
+        const accountingPeriods = await parseAccountingPeriodCsvBuffer(buffer, headers, timeZone).catch(
+          (error: unknown) => {
+            if (error instanceof ValidationException) {
+              throw new ValidationException(
+                `${ufi.productionType} production file: ${error.message}`,
+                error.validationErrors,
+                error,
+              );
+            }
+            throw error;
+          },
+        );
 
         if (!accountingPeriods.length) {
           throw new ValidationException(`${ufi.productionType} production file does not contain any valid items.`);
@@ -69,6 +81,16 @@ export class CsvImportProcessingService {
         };
       }),
     );
+  }
+
+  private assertNoDuplicateFiles(unitFileImports: UnitFileImport[]): void {
+    const seenHashes = new Set<string>();
+    for (const ufi of unitFileImports) {
+      if (seenHashes.has(ufi.hashedFileBuffer)) {
+        throw new ValidationException('The same file was selected more than once. Please upload each file only once.');
+      }
+      seenHashes.add(ufi.hashedFileBuffer);
+    }
   }
 
   createCsvDocumentInputs(parsedImports: ParsedImport[]): CreateCsvDocumentInput[] {

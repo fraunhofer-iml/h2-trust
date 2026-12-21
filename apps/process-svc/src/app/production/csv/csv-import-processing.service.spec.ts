@@ -11,6 +11,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { hashBuffer } from '@h2-trust/blockchain';
 import { StagedProductionAccountingPeriod, UnitAccountingPeriods, UnitFileImport } from '@h2-trust/contracts/entities';
 import { CsvContentType } from '@h2-trust/domain';
+import { ValidationException } from '@h2-trust/exceptions';
 import { CentralizedStorageService, ContentType, DecentralizedStorageService } from '@h2-trust/storage';
 import { ParsedImport } from '../production.types';
 import { parseAccountingPeriodCsvBuffer } from './accounting-period-csv-parser';
@@ -116,6 +117,31 @@ describe('CsvImportProcessingService', () => {
       ]);
     });
 
+    it('should throw and upload nothing when the same file is contained more than once', async () => {
+      // arrange
+      const givenBuffer = Buffer.from('time,amount,power\n2026-01-01T00:00:00Z,12,5');
+      const givenFirstImport = new UnitFileImport(
+        'unit-1',
+        'same-hash',
+        givenBuffer.toString('base64'),
+        CsvContentType.HYDROGEN,
+      );
+      const givenSecondImport = new UnitFileImport(
+        'unit-2',
+        'same-hash',
+        givenBuffer.toString('base64'),
+        CsvContentType.HYDROGEN,
+      );
+
+      // act
+      const actualResult = service.parseAndUploadFiles([givenFirstImport, givenSecondImport], 'Europe/Berlin');
+
+      // assert
+      await expect(actualResult).rejects.toThrow('The same file was selected more than once.');
+      expect(centralizedStorageServiceMock.uploadFile).not.toHaveBeenCalled();
+      expect(decentralizedStorageServiceMock.uploadFile).not.toHaveBeenCalled();
+    });
+
     it('should throw when the computed file hash does not match the expected hash', async () => {
       // arrange
       const givenImport = new UnitFileImport(
@@ -157,6 +183,30 @@ describe('CsvImportProcessingService', () => {
       );
       expect(centralizedStorageServiceMock.uploadFile).not.toHaveBeenCalled();
       expect(decentralizedStorageServiceMock.uploadFile).not.toHaveBeenCalled();
+    });
+
+    it('should prefix a CSV validation error with the production type of the file', async () => {
+      // arrange
+      const givenImport = new UnitFileImport(
+        'unit-1',
+        'expected-hash',
+        Buffer.from('csv').toString('base64'),
+        CsvContentType.HYDROGEN,
+      );
+
+      hashBufferMock.mockReturnValue('expected-hash');
+      parseAccountingPeriodCsvBufferMock.mockRejectedValue(
+        new ValidationException('Missing required column: power. Found columns: time, amount.'),
+      );
+
+      // act & assert
+      const actualResult = service.parseAndUploadFiles([givenImport], 'Europe/Berlin');
+
+      await expect(actualResult).rejects.toThrow(
+        `${CsvContentType.HYDROGEN} production file: Missing required column: power. Found columns: time, amount.`,
+      );
+      await expect(actualResult).rejects.toBeInstanceOf(ValidationException);
+      expect(centralizedStorageServiceMock.uploadFile).not.toHaveBeenCalled();
     });
 
     it('should return a null CID when decentralized storage is not configured', async () => {
