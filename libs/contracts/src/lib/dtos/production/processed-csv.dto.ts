@@ -7,7 +7,7 @@
  */
 
 import { CsvDocumentEntity } from '@h2-trust/contracts/entities';
-import { CsvContentType, CsvDocumentIntegrityStatus } from '@h2-trust/domain';
+import { CsvContentType } from '@h2-trust/domain';
 
 export class ProcessedCsvDto {
   id: string;
@@ -19,9 +19,6 @@ export class ProcessedCsvDto {
   csvContentType: CsvContentType;
   amount: number;
   verifiable: boolean;
-  verificationStatus?: CsvDocumentIntegrityStatus;
-  verificationMessage?: string;
-  verifiedAt?: Date;
 
   constructor(
     id: string,
@@ -33,9 +30,6 @@ export class ProcessedCsvDto {
     csvContentType: CsvContentType,
     amount: number,
     verifiable: boolean,
-    verificationStatus?: CsvDocumentIntegrityStatus,
-    verificationMessage?: string,
-    verifiedAt?: Date,
   ) {
     this.id = id;
     this.url = url;
@@ -46,9 +40,6 @@ export class ProcessedCsvDto {
     this.csvContentType = csvContentType;
     this.amount = amount;
     this.verifiable = verifiable;
-    this.verificationStatus = verificationStatus;
-    this.verificationMessage = verificationMessage;
-    this.verifiedAt = verifiedAt;
   }
 
   static fromEntity(entity: CsvDocumentEntity, storageUrl: string): ProcessedCsvDto {
@@ -62,9 +53,6 @@ export class ProcessedCsvDto {
       entity.type,
       entity.amount,
       Boolean(entity.transactionHash),
-      entity.verificationStatus,
-      entity.verificationMessage,
-      entity.verifiedAt,
     );
   }
 }
