@@ -41,18 +41,12 @@ export class CsvDocumentService {
 
     if (!csvDocument.transactionHash) {
       const message = `CsvDocument with id ${csvDocument.id} has no transaction hash, cannot verify file.`;
-
-      return this.persistVerificationResult(
-        this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash),
-      );
+      return this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash);
     }
 
     if (!this.featureFlagService.verificationEnabled) {
       const message = 'Blockchain integration disabled, cannot verify file integrity.';
-
-      return this.persistVerificationResult(
-        this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash),
-      );
+      return this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash);
     }
 
     try {
@@ -64,26 +58,17 @@ export class CsvDocumentService {
 
       if (!fileStream) {
         const message = `Csv file with name ${csvDocument.fileName} does not exist in storage, cannot verify file.`;
-
-        return this.persistVerificationResult(
-          this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash),
-        );
+        return this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash);
       }
 
       if (!proof) {
         const message = `No blockchain proof found for CsvDocument with id ${csvDocument.id}, cannot verify file.`;
-
-        return this.persistVerificationResult(
-          this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash),
-        );
+        return this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash);
       }
 
       if (!blockchainMetadata) {
         const message = `No blockchain metadata found for CsvDocument with id ${csvDocument.id}, cannot verify file.`;
-
-        return this.persistVerificationResult(
-          this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash),
-        );
+        return this.createFailedResult(csvDocument.id, csvDocument.fileName, message, csvDocument.transactionHash);
       }
 
       const validHash = await verifyStreamWithStoredHash(fileStream, proof.hash);
@@ -92,16 +77,14 @@ export class CsvDocumentService {
         `${validHash ? '✅ Valid' : '❌ Invalid'} integrity for CsvDocument with id ${csvDocument.id} and file name ${csvDocument.fileName}`,
       );
 
-      return this.persistVerificationResult(
-        this.createSuccessfulResult(
-          csvDocument.id,
-          csvDocument.fileName,
-          validHash,
-          csvDocument.transactionHash,
-          blockchainMetadata.blockNumber,
-          blockchainMetadata.blockTimestamp,
-          proof.cid,
-        ),
+      return this.createSuccessfulResult(
+        csvDocument.id,
+        csvDocument.fileName,
+        validHash,
+        csvDocument.transactionHash,
+        blockchainMetadata.blockNumber,
+        blockchainMetadata.blockTimestamp,
+        proof.cid,
       );
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
@@ -110,9 +93,7 @@ export class CsvDocumentService {
       this.logger.error(logMessage, error instanceof Error ? error.stack : undefined);
 
       const resultMessage = `Verification failed due to unexpected error: ${errorMessage}`;
-      return this.persistVerificationResult(
-        this.createFailedResult(csvDocument.id, csvDocument.fileName, resultMessage, csvDocument.transactionHash),
-      );
+      return this.createFailedResult(csvDocument.id, csvDocument.fileName, resultMessage, csvDocument.transactionHash);
     }
   }
 
@@ -180,18 +161,5 @@ export class CsvDocumentService {
       ipfs?.endpointUrl ?? null,
       ipfs && cid ? `${ipfs.explorerUrl}/${cid}` : null,
     );
-  }
-
-  private async persistVerificationResult(
-    result: VerifyCsvDocumentIntegrityResultEntity,
-  ): Promise<VerifyCsvDocumentIntegrityResultEntity> {
-    await this.csvImportRepository.updateVerificationResult(
-      result.documentId,
-      result.status,
-      result.message,
-      result.transactionHash,
-    );
-
-    return result;
   }
 }
