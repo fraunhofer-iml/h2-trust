@@ -129,9 +129,9 @@
           <ng-container matColumnDef="verificationStatus">
             <th mat-header-cell *matHeaderCellDef>Status</th>
             <td mat-cell *matCellDef="let file" class="w-44!">
-              <div [matTooltip]="getVerificationMessage(file)" [matTooltipPosition]="'above'">
+              <div [matTooltip]="resultStore.getVerificationResult(file.id)?.message" [matTooltipPosition]="'above'">
                 <app-verification-status-chip
-                  [status]="getStatus(file)"
+                  [status]="getStatus(file.id)"
                   [verifiable]="file.verifiable"
                 ></app-verification-status-chip>
               </div>
