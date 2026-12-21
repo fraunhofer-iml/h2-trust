@@ -7,7 +7,7 @@
  */
 
 import { CsvDocumentDbType } from '@h2-trust/database';
-import { CsvContentType } from '@h2-trust/domain';
+import { CsvContentType, CsvDocumentIntegrityStatus } from '@h2-trust/domain';
 import { assertValidEnum } from '@h2-trust/utils';
 
 export class CsvDocumentEntity {
@@ -19,6 +19,10 @@ export class CsvDocumentEntity {
   amount: number;
   transactionHash?: string;
   uploadedBy?: string;
+  verificationStatus?: CsvDocumentIntegrityStatus;
+  verificationMessage?: string;
+  verifiedAt?: Date;
+  verifiedTransactionHash?: string;
 
   constructor(
     id: string,
@@ -29,6 +33,10 @@ export class CsvDocumentEntity {
     amount: number,
     transactionHash?: string,
     uploadedBy?: string,
+    verificationStatus?: CsvDocumentIntegrityStatus,
+    verificationMessage?: string,
+    verifiedAt?: Date,
+    verifiedTransactionHash?: string,
   ) {
     this.id = id;
     this.fileName = fileName;
@@ -38,6 +46,10 @@ export class CsvDocumentEntity {
     this.amount = amount;
     this.transactionHash = transactionHash;
     this.uploadedBy = uploadedBy;
+    this.verificationStatus = verificationStatus;
+    this.verificationMessage = verificationMessage;
+    this.verifiedAt = verifiedAt;
+    this.verifiedTransactionHash = verifiedTransactionHash;
   }
 
   static fromDatabase(csvDocument: CsvDocumentDbType): CsvDocumentEntity {
@@ -52,6 +64,10 @@ export class CsvDocumentEntity {
       Number(csvDocument.amount),
       csvDocument.transactionHash ?? undefined,
       csvDocument.csvImport?.uploadedBy.company.name,
+      csvDocument.verificationStatus ? (csvDocument.verificationStatus as CsvDocumentIntegrityStatus) : undefined,
+      csvDocument.verificationMessage ?? undefined,
+      csvDocument.verifiedAt ?? undefined,
+      csvDocument.verifiedTransactionHash ?? undefined,
     );
   }
 }

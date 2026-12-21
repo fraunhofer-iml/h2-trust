@@ -10,11 +10,13 @@ import { ClipboardModule } from '@angular/cdk/clipboard';
 import { CommonModule } from '@angular/common';
 import { Component, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { QueryClient } from '@tanstack/angular-query-experimental';
 import { toast } from 'ngx-sonner';
 import { ProcessedCsvDto } from '@h2-trust/contracts/dtos';
 import { CsvDocumentIntegrityStatus } from '@h2-trust/domain';
 import { BaseSheetComponent } from '../../../../layout/sheet/sheet.component';
 import { CompactPipe } from '../../../../shared/pipes/compact-pipe';
+import { QueryKeyPrefix } from '../../../../shared/queries/shared-query-keys';
 import { ProductionService } from '../../../../shared/services/production/production.service';
 import { VerificationResultStore } from '../../../../shared/store/verification-result.store';
 
@@ -30,14 +32,22 @@ export class VerifyComponent {
 
   fileService = inject(ProductionService);
   verificationResultStore = inject(VerificationResultStore);
+  private readonly queryClient = inject(QueryClient);
 
   verifying = false;
 
   async verify() {
     this.verifying = true;
-    const res = await this.fileService.validateFile(this.file().id);
-    this.verificationResultStore.setVerificationResult(this.file().id, res);
-    this.verifying = false;
+
+    try {
+      const result = await this.fileService.validateFile(this.file().id);
+      this.verificationResultStore.setVerificationResult(this.file().id, result);
+      await this.queryClient.invalidateQueries({
+        queryKey: [QueryKeyPrefix.UPLOADED_FILES],
+      });
+    } finally {
+      this.verifying = false;
+    }
   }
 
   onCopied(success: boolean, label: string) {

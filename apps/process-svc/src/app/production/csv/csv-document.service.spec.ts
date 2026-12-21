@@ -30,6 +30,7 @@ describe('CsvDocumentService', () => {
   const csvImportRepositoryMock = {
     findAllCsvDocumentsByCompanyId: jest.fn(),
     findCsvDocumentById: jest.fn(),
+    updateVerificationResult: jest.fn(),
   };
 
   const storageServiceMock = {
@@ -50,6 +51,7 @@ describe('CsvDocumentService', () => {
 
   beforeEach(async () => {
     featureFlagServiceMock.verificationEnabled = true;
+    csvImportRepositoryMock.updateVerificationResult.mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -152,6 +154,12 @@ describe('CsvDocumentService', () => {
       const actualResult = await service.verifyCsvDocumentIntegrity(givenPayload);
 
       // assert
+      expect(csvImportRepositoryMock.updateVerificationResult).toHaveBeenCalledWith(
+        givenDocument.id,
+        CsvDocumentIntegrityStatus.VERIFIED,
+        actualResult.message,
+        givenDocument.transactionHash,
+      );
       expect(csvImportRepositoryMock.findCsvDocumentById).toHaveBeenCalledWith(givenPayload.id);
       expect(storageServiceMock.downloadFile).toHaveBeenCalledWith(givenDocument.fileName);
       expect(blockchainServiceMock.retrieveProof).toHaveBeenCalledWith(givenDocument.id);
@@ -273,6 +281,7 @@ describe('CsvDocumentService', () => {
       expect(actualResult.smartContractAddress).toBe(blockchainServiceMock.smartContractAddress);
       expect(actualResult.blockchainExplorerUrl).toBeNull();
 
+      expect(csvImportRepositoryMock.updateVerificationResult).not.toHaveBeenCalled();
       expect(csvImportRepositoryMock.findCsvDocumentById).toHaveBeenCalledWith(givenPayload.id);
       expect(storageServiceMock.downloadFile).not.toHaveBeenCalled();
       expect(blockchainServiceMock.retrieveProof).not.toHaveBeenCalled();
