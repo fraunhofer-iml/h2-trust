@@ -175,7 +175,6 @@ export class ProductionFilesComponent implements AfterViewInit {
       this.dataSource.data = data;
 
       if (ready && loaded && !this.paginationRestored) {
-        // MatTableDataSource aktualisiert die Paginator-Länge asynchron.
         queueMicrotask(() => this.restorePagination());
       }
     });
@@ -266,6 +265,8 @@ export class ProductionFilesComponent implements AfterViewInit {
 
     try {
       localStorage.setItem(this.paginationStorageKey, JSON.stringify(pagination));
-    } catch {}
+    } catch (error) {
+      console.warn('Could not save upload pagination:', error);
+    }
   }
 }
