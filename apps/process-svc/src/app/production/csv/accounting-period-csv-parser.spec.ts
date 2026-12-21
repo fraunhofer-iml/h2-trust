@@ -49,7 +49,7 @@ describe('parseAccountingPeriodCsvBuffer', () => {
       // act & assert
       const actualResult = parseAccountingPeriodCsvBuffer(givenBuffer, ['time', 'amount', 'power'], 'Europe/Berlin');
       await expect(actualResult).rejects.toMatchObject({
-        message: 'Missing required column: power',
+        message: 'Missing required column: power. Found columns: time, amount.',
       });
     });
 

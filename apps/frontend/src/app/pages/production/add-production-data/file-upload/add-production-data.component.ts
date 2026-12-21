@@ -23,6 +23,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTimepickerModule } from '@angular/material/timepicker';
 import { Router, RouterModule } from '@angular/router';
 import { injectMutation, injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { toast } from 'ngx-sonner';
 import { AccountingPeriodMatchingResultDto } from '@h2-trust/contracts/dtos';
 import { BatchType, CsvContentType } from '@h2-trust/domain';
 import { FileDragAndDropComponent } from '../../../../layout/drag-and-drop/file-drag-and-drop.component';
@@ -43,6 +44,7 @@ import { ProductionService } from '../../../../shared/services/production/produc
 import { UnitsService } from '../../../../shared/services/units/units.service';
 import { UserRolesStore } from '../../../../shared/store/user-role.store';
 import { minFormArrayLength } from '../../../../shared/util/form-array-length.validator';
+import { checkCsvHeader } from './csv-header.util';
 import { FileForm } from './file-upload.form';
 import { LoadingModalComponent } from './loading-modal/loading-modal.component';
 import { ModalData } from './loading-modal/modal-data.model';
@@ -120,11 +122,6 @@ export class AddProductionDataComponent {
 
   constructor() {
     this.form.updateValueAndValidity();
-    this.selectedTypeControl.valueChanges.subscribe(() => {
-      this.form.controls.files.controls.forEach((formGroup) => {
-        formGroup.controls.unitId.setValue(null);
-      });
-    });
   }
 
   get files() {
@@ -136,14 +133,14 @@ export class AddProductionDataComponent {
   }
 
   submit() {
-    const type = this.type();
-    if (!type) return;
+    const fileForms = this.form.controls.files.controls;
+    if (fileForms.length === 0) return;
 
-    const data = this.createFormData(type);
+    const data = this.createFormData();
 
     this.mutation.reset();
 
-    this.openDialog(type);
+    this.openDialog(fileForms[0].controls.type.value);
 
     this.mutation.mutate(data);
   }
@@ -153,29 +150,87 @@ export class AddProductionDataComponent {
     formArray.updateValueAndValidity();
   }
 
-  addFileFormWithUnit(file: File, formArray: FormArray<FileForm>) {
-    formArray.push(
-      new FormGroup<{ file: FormControl<File | null>; unitId: FormControl<string | null> }>({
-        file: new FormControl<File | null>(file),
-        unitId: new FormControl<string | null>(null, Validators.required),
-      }),
-    );
+  async addFileFormWithUnit(file: File, formArray: FormArray<FileForm>) {
+    const type = this.type();
+    if (!type) return;
+
+    const isDuplicate = formArray.controls.some((control) => {
+      const existing = control.controls.file.value;
+      return existing?.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified;
+    });
+    if (isDuplicate) {
+      toast.error('File already added', { description: `"${file.name}" is already in the list.` });
+      return;
+    }
+
+    if (!(await this.hasValidHeader(file, type))) return;
+
+    // Each file keeps the type that was selected when it was added,
+    // so hydrogen and power files can be uploaded together.
+    const fileForm: FileForm = new FormGroup({
+      file: new FormControl<File | null>(file),
+      unitId: new FormControl<string | null>(null, Validators.required),
+      type: new FormControl<CsvContentType>(type, { nonNullable: true }),
+    });
+    formArray.push(fileForm);
   }
 
-  private createFormData(type: CsvContentType) {
+  /**
+   * Checks the header row against the selected type before the file is added. Without this check, a
+   * power file added while "Hydrogen" was selected only fails in the backend after submitting
+   * ("Missing required column: power"), without telling which file is affected.
+   */
+  private async hasValidHeader(file: File, type: CsvContentType): Promise<boolean> {
+    let headerText: string;
+    try {
+      // The header row is at the start; no need to read large files completely.
+      headerText = await file.slice(0, 64 * 1024).text();
+    } catch {
+      // Not readable here: the backend validates the file anyway.
+      return true;
+    }
+
+    const { columns, missing, likelyType } = checkCsvHeader(headerText, type);
+    const found = columns.length > 0 ? columns.join(', ') : 'none';
+    const canSwitchType = this.roles.isPowerProducer() && this.roles.isHydrogenProducer();
+
+    if (likelyType && canSwitchType) {
+      const typeLabel = (t: CsvContentType) => (t === CsvContentType.POWER ? 'Power' : 'Hydrogen');
+      toast.error(`This looks like ${typeLabel(likelyType).toLowerCase()} data`, {
+        description: `"${file.name}" (columns: ${found}) does not match the selected type "${typeLabel(type)}". Please select "${typeLabel(likelyType)}" first and add the file again.`,
+      });
+      return false;
+    }
+
+    if (missing.length > 0) {
+      toast.error('Missing required columns', {
+        description: `"${file.name}" is missing: ${missing.join(', ')}. Found columns: ${found}.`,
+      });
+      return false;
+    }
+
+    return true;
+  }
+
+  private createFormData() {
     const data = new FormData();
-    data.append('csvContentType', type);
+    const fileForms = this.form.controls.files.controls;
+
+    // Fallback type for the backend; the actual type per file is sent in csvContentTypes.
+    data.append('csvContentType', fileForms[0].controls.type.value);
 
     const timeZone = this.getTimeZone();
     data.append('timeZone', timeZone);
 
-    this.form.controls.files.controls.forEach((control) => {
+    fileForms.forEach((control) => {
       const file: File | null = control.controls.file.value;
-      const unitId = control.value.unitId;
+      const unitId = control.controls.unitId.value;
+      const type = control.controls.type.value;
 
       if (file && unitId) {
         data.append('files', file);
         data.append('unitIds', unitId);
+        data.append('csvContentTypes', type);
       }
     });
 

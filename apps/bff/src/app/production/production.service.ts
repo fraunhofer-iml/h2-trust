@@ -119,6 +119,7 @@ export class ProductionService {
       dto.unitIds,
       stageProductionFiles,
       dto.csvContentType,
+      dto.csvContentTypes,
     );
 
     const userDetails: UserDetailsDto = await this.userService.readUserWithCompany(userId);
@@ -134,12 +135,25 @@ export class ProductionService {
     unitIds: string | string[],
     files: Express.Multer.File | Express.Multer.File[],
     type: CsvContentType,
+    typesPerFile?: CsvContentType | CsvContentType[],
   ): UnitFileImport[] {
     const normalizedFiles = Array.isArray(files) ? files : [files];
     const normalizedUnitIds: string[] = Array.isArray(unitIds) ? unitIds : [unitIds];
+    const normalizedTypes: CsvContentType[] =
+      typesPerFile === undefined
+        ? normalizedFiles.map(() => type)
+        : Array.isArray(typesPerFile)
+          ? typesPerFile
+          : [typesPerFile];
 
-    if (type != CsvContentType.HYDROGEN && type != CsvContentType.POWER) {
+    if (normalizedTypes.some((t) => t != CsvContentType.HYDROGEN && t != CsvContentType.POWER)) {
       throw new BadRequestException(`Stage production contains invalid types.`);
+    }
+
+    if (normalizedTypes.length !== normalizedFiles.length) {
+      throw new BadRequestException(
+        `Content type count must match file count: expected ${normalizedFiles.length}, got ${normalizedTypes.length}.`,
+      );
     }
 
     if (!normalizedFiles || normalizedFiles.length === 0) {
@@ -156,7 +170,7 @@ export class ProductionService {
       const unitId = normalizedUnitIds[i];
       const hashedFileBuffer = hashBuffer(file.buffer);
       const encodedFileBuffer = file.buffer.toString('base64');
-      return new UnitFileImport(unitId, hashedFileBuffer, encodedFileBuffer, type);
+      return new UnitFileImport(unitId, hashedFileBuffer, encodedFileBuffer, normalizedTypes[i]);
     });
   }
 
