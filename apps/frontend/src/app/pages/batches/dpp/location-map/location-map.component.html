@@ -1,0 +1,120 @@
+<div class="flex flex-col gap-4 rounded-lg bg-white p-4">
+  <div class="flex flex-row items-center justify-between">
+    <h3 class="text-neutral-500">Locations</h3>
+    <div class="flex flex-row gap-4 text-xs text-neutral-500">
+      @for (type of companyTypes; track type) {
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block h-3 w-3 rounded-full" [style.background-color]="companyTypeColors[type]"></span>
+          {{ companyTypeLabels[type] }}
+        </span>
+      }
+    </div>
+  </div>
+
+  <div class="grid grid-cols-3 gap-4">
+    <!-- The map container must always exist: Leaflet is attached to it after the first render. -->
+    <div class="relative isolate col-span-2 h-96 overflow-hidden rounded-lg border border-neutral-100">
+      <div #map class="z-0 h-full w-full"></div>
+
+      @if (companiesQuery.isLoading()) {
+        <div class="absolute inset-0 z-[500] flex items-center justify-center bg-white/70 text-sm text-neutral-500">
+          Loading locations...
+        </div>
+      } @else if (companiesQuery.isError()) {
+        <div class="absolute inset-0 z-[500] flex items-center justify-center bg-white/70 text-sm text-neutral-500">
+          Locations could not be loaded.
+        </div>
+      } @else if (locations().length === 0) {
+        <div class="absolute inset-0 z-[500] flex items-center justify-center bg-white/70 text-sm text-neutral-500">
+          No locations with coordinates available.
+        </div>
+      }
+    </div>
+
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-2">
+        <span class="text-sm text-neutral-600">Distance</span>
+
+        @if (ownLocation(); as own) {
+          <!-- Signed-in user: the distance always starts at the own location. -->
+          <div class="flex flex-row items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2">
+            <span
+              class="inline-block h-3 w-3 shrink-0 rounded-full ring-2 ring-[#0b3f4b]"
+              [style.background-color]="companyTypeColors[own.type]"
+            ></span>
+            <div class="flex flex-col">
+              <span class="text-xs text-neutral-500">From (your location)</span>
+              <span class="text-sm text-neutral-800">{{ ownUserName() ?? own.name }} · {{ own.name }}</span>
+            </div>
+          </div>
+        } @else {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>From</mat-label>
+            <mat-select [value]="fromId()" (valueChange)="fromId.set($event)">
+              @for (location of locations(); track location.id) {
+                <mat-option [value]="location.id">{{ location.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>To</mat-label>
+          <mat-select [value]="toId()" (valueChange)="toId.set($event)">
+            @for (location of locations(); track location.id) {
+              @if (location.id !== ownLocation()?.id) {
+                <mat-option [value]="location.id">{{ location.name }}</mat-option>
+              }
+            }
+          </mat-select>
+        </mat-form-field>
+
+        @if (distanceKm(); as distance) {
+          <div class="bg-primary-50 flex flex-col rounded-lg p-3">
+            <span class="text-2xl font-semibold text-neutral-800">{{ distance | number: '1.1-1' }} km</span>
+            <span class="text-xs text-neutral-500">
+              {{ personLabel(from()) }} &rarr; {{ personLabel(to()) }} (straight-line distance)
+            </span>
+          </div>
+        } @else if (fromId() && fromId() === toId()) {
+          <span class="text-xs text-neutral-500">Please select two different locations.</span>
+        }
+      </div>
+
+      @if (distanceList().length > 0) {
+        <div class="flex flex-col gap-1">
+          <span class="text-sm text-neutral-600">
+            @if (ownLocation()) {
+              Distances from {{ ownUserName() ?? ownLocation()?.name }}
+            } @else {
+              All distances
+            }
+          </span>
+          <div class="flex max-h-52 flex-col overflow-y-auto">
+            @for (entry of distanceList(); track entry.from.id + entry.to.id) {
+              <button
+                type="button"
+                class="flex flex-row items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs text-neutral-600 hover:bg-neutral-100"
+                [class.bg-primary-100]="isSelectedPair(entry)"
+                (click)="selectPair(entry)"
+              >
+                @if (ownLocation()) {
+                  <span>{{ entry.to.name }} ({{ companyTypeLabels[entry.to.type] }})</span>
+                } @else {
+                  <span>{{ entry.from.name }} &harr; {{ entry.to.name }}</span>
+                }
+                <span class="font-semibold whitespace-nowrap">{{ entry.distanceKm | number: '1.1-1' }} km</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      @if (companiesWithoutLocation().length > 0) {
+        <span class="text-xs text-neutral-400">
+          Without coordinates (not shown): {{ companiesWithoutLocation().join(', ') }}
+        </span>
+      }
+    </div>
+  </div>
+</div>

@@ -25,7 +25,7 @@
         ],
         "styles": ["apps/frontend/src/styles.scss", "apps/frontend/src/tailwind.styles.css"],
         "scripts": [],
-        "allowedCommonJsDependencies": ["class-validator", "js-sha256", "validator"]
+        "allowedCommonJsDependencies": ["class-validator", "js-sha256", "validator", "leaflet"]
       },
       "configurations": {
         "en": {

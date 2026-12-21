@@ -1,0 +1,13 @@
+/*
+ * Copyright Fraunhofer Institute for Material Flow and Logistics
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * For details on the licensing terms, see the LICENSE file.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Leaflet's own stylesheet (positions the map tiles, markers, popups and controls).
+// Loaded with the component (ViewEncapsulation.None) because Leaflet creates its DOM itself,
+// which Angular's emulated style encapsulation would not reach. All selectors are prefixed
+// with "leaflet-", so they do not affect the rest of the application.
+@use 'leaflet/dist/leaflet';

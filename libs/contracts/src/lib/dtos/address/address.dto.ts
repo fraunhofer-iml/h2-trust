@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsLatitude, IsLongitude, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class AddressDto {
   @IsString()
@@ -29,11 +29,29 @@ export class AddressDto {
   @IsNotEmpty()
   country: string;
 
-  constructor(street: string, postalCode: string, city: string, state: string, country: string) {
+  @IsOptional()
+  @IsLatitude()
+  latitude?: number | null;
+
+  @IsOptional()
+  @IsLongitude()
+  longitude?: number | null;
+
+  constructor(
+    street: string,
+    postalCode: string,
+    city: string,
+    state: string,
+    country: string,
+    latitude: number | null = null,
+    longitude: number | null = null,
+  ) {
     this.street = street;
     this.postalCode = postalCode;
     this.city = city;
     this.state = state;
     this.country = country;
+    this.latitude = latitude;
+    this.longitude = longitude;
   }
 }

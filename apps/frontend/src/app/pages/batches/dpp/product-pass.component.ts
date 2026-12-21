@@ -23,6 +23,7 @@ import { QueryKeyPrefix } from '../../../shared/queries/shared-query-keys';
 import { AuthService } from '../../../shared/services/auth/auth.service';
 import { BottlingService } from '../../../shared/services/bottling/bottling.service';
 import { H2CompositionChartComponent } from './chart/h2-composition-chart.component';
+import { LocationMapComponent } from './location-map/location-map.component';
 import { ProofOfOriginComponent } from './proof-of-origin/proof-of-origin.component';
 import { ProofOfSustainabilityComponent } from './proof-of-sustainability/proof-of-sustainability.component';
 import { RfnboComplianceComponent } from './rfnbo-compliance/rfnbo-compliance.component';
@@ -42,6 +43,7 @@ import { RfnboComplianceComponent } from './rfnbo-compliance/rfnbo-compliance.co
     LoadingCardComponent,
     EmptyStateComponent,
     EnumPipe,
+    LocationMapComponent,
   ],
   templateUrl: './product-pass.component.html',
 })
