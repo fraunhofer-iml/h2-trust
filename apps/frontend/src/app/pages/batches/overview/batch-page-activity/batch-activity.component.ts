@@ -7,14 +7,14 @@
  */
 
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, ViewChild } from '@angular/core';
+import { Component, effect, inject, signal, ViewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -29,6 +29,7 @@ import { EnumPipe } from '../../../../shared/pipes/enum.pipe';
 import { UnitPipe } from '../../../../shared/pipes/unit.pipe';
 import { processStepActivityQueryOptions } from '../../../../shared/queries/batch.query';
 import { BatchService } from '../../../../shared/services/batch/batch.service';
+import { PaginationModel } from '../../../production/model/pagination.model';
 
 interface ActivityFilter {
   startDate: string | null;
@@ -60,7 +61,13 @@ interface ActivityFilter {
 export class BatchActivityComponent {
   protected readonly MeasurementUnit = MeasurementUnit;
   protected readonly H2TrustRouterLinks = H2TrustRouterLinks;
+  private readonly paginationStorageKey = 'h2-trust.pagination.transferred-hydrogen';
 
+  protected readonly pagination = signal<PaginationModel>(this.getStoredPagination());
+
+  protected readonly persistPaginationEffect = effect(() => {
+    localStorage.setItem(this.paginationStorageKey, JSON.stringify(this.pagination()));
+  });
   private readonly batchService = inject(BatchService);
 
   protected readonly startDateControl = new FormControl<Date | null>(null);
@@ -99,13 +106,49 @@ export class BatchActivityComponent {
       return;
     }
 
+    paginator.pageIndex = this.pagination().pageIndex;
+    paginator.pageSize = this.pagination().pageSize;
+
     this.dataSource.paginator = paginator;
+
+    paginator.page.subscribe((event: PageEvent) => {
+      this.pagination.set({
+        pageIndex: event.pageIndex,
+        pageSize: event.pageSize,
+      });
+    });
+
     this.applyFilters();
   }
 
   protected clearFilters(): void {
     this.startDateControl.reset();
     this.endDateControl.reset();
+  }
+
+  private getStoredPagination(): PaginationModel {
+    const storedPagination = localStorage.getItem(this.paginationStorageKey);
+
+    if (!storedPagination) {
+      return {
+        pageIndex: 0,
+        pageSize: 5,
+      };
+    }
+
+    try {
+      const parsedPagination = JSON.parse(storedPagination) as Partial<PaginationModel>;
+
+      return {
+        pageIndex: parsedPagination.pageIndex ?? 0,
+        pageSize: parsedPagination.pageSize ?? 5,
+      };
+    } catch {
+      return {
+        pageIndex: 0,
+        pageSize: 5,
+      };
+    }
   }
 
   private applyFilters(): void {

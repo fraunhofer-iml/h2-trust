@@ -17,7 +17,7 @@ export class ProcessStepDataFilter {
 
   @IsOptional()
   @IsNumber()
-  @Min(1, { message: 'page size must be at lest 1' })
+  @Min(1, { message: 'page size must be at least 1' })
   pageSize?: number;
 
   @IsOptional()
@@ -28,10 +28,21 @@ export class ProcessStepDataFilter {
   @IsEnum(ProcessType)
   processType?: ProcessType;
 
-  constructor(pageNumber?: number, pageSize?: number, processStepId?: string, processType?: ProcessType) {
+  @IsOptional()
+  @IsEnum(ProcessType, { each: true })
+  excludedProcessTypes?: ProcessType[];
+
+  constructor(
+    pageNumber?: number,
+    pageSize?: number,
+    processStepId?: string,
+    processType?: ProcessType,
+    excludedProcessTypes?: ProcessType[],
+  ) {
     this.pageNumber = pageNumber;
     this.pageSize = pageSize;
     this.processStepId = processStepId;
     this.processType = processType;
+    this.excludedProcessTypes = excludedProcessTypes;
   }
 }

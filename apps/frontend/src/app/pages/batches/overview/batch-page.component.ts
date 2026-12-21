@@ -55,14 +55,16 @@ import { BatchActivityComponent } from './batch-page-activity/batch-activity.com
   templateUrl: './batch-page.component.html',
 })
 export class BatchPageComponent {
+  private readonly paginationStorageKey = 'h2-trust.pagination.process-steps';
   protected readonly MeasurementUnit = MeasurementUnit;
-  protected readonly hiddenProcessTypes: ProcessType[] = [
+  protected readonly excludedProcessTypes: ProcessType[] = [
     ProcessType.WATER_CONSUMPTION,
     ProcessType.POWER_PRODUCTION,
     ProcessType.HYDROGEN_PRODUCTION,
   ];
+
   protected readonly availableBatchTypes = Object.values(ProcessType).filter(
-    (type) => !this.hiddenProcessTypes.includes(type),
+    (type) => !this.excludedProcessTypes.includes(type),
   );
 
   batchService = inject(BatchService);
@@ -77,9 +79,10 @@ export class BatchPageComponent {
     batchType: null,
   });
 
-  paginationModel = signal<PaginationModel>({
-    pageIndex: 0,
-    pageSize: 5,
+  paginationModel = signal<PaginationModel>(this.getStoredPagination());
+
+  protected readonly persistPaginationEffect = effect(() => {
+    localStorage.setItem(this.paginationStorageKey, JSON.stringify(this.paginationModel()));
   });
 
   filterForm = form(this.filterModel, (schemaPath) => {
@@ -96,17 +99,36 @@ export class BatchPageComponent {
 
     if (!paginatedData) return;
 
-    this.dataSource.data = paginatedData.data.filter(
-      (batch) => !this.hiddenProcessTypes.includes(batch.batchType as ProcessType),
-    );
+    this.dataSource.data = paginatedData.data;
     this.totalItems = paginatedData.totalItems;
   });
 
-  onPageChange(e: PageEvent) {
-    this.paginationModel.set({ pageIndex: e.pageIndex, pageSize: e.pageSize });
+  private getStoredPagination(): PaginationModel {
+    const storedPagination = localStorage.getItem(this.paginationStorageKey);
+
+    if (!storedPagination) {
+      return {
+        pageIndex: 0,
+        pageSize: 5,
+      };
+    }
+
+    try {
+      const parsedPagination = JSON.parse(storedPagination) as Partial<PaginationModel>;
+
+      return {
+        pageIndex: parsedPagination.pageIndex ?? 0,
+        pageSize: parsedPagination.pageSize ?? 5,
+      };
+    } catch {
+      return {
+        pageIndex: 0,
+        pageSize: 5,
+      };
+    }
   }
 
-  isDppEnabled(batchType: string): boolean {
-    return !this.hiddenProcessTypes.includes(batchType as ProcessType);
+  onPageChange(e: PageEvent) {
+    this.paginationModel.set({ pageIndex: e.pageIndex, pageSize: e.pageSize });
   }
 }

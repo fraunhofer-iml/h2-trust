@@ -8,7 +8,7 @@
 
 import { SelectionModel } from '@angular/cdk/collections';
 import { CommonModule } from '@angular/common';
-import { AfterViewInit, Component, computed, effect, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, DestroyRef, effect, inject, signal, ViewChild } from '@angular/core';
 import { debounce, form, FormField } from '@angular/forms/signals';
 import { MatBottomSheetModule } from '@angular/material/bottom-sheet';
 import { MatButtonModule } from '@angular/material/button';
@@ -18,7 +18,7 @@ import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule, MatLabel } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSort, MatSortModule } from '@angular/material/sort';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
@@ -79,6 +79,12 @@ export class ProductionFilesComponent implements AfterViewInit {
   protected readonly H2TrustRoutes = H2TrustRoutes;
   protected readonly MeasurementUnit = MeasurementUnit;
   protected readonly CsvContentType = BatchType;
+  private readonly paginationStorageKey = 'h2-trust.pagination.uploads';
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly viewReady = signal(false);
+  private paginationRestored = false;
+  protected readonly paginationModel = signal(this.getStoredPagination());
+
   private displayedColumns = [
     'select',
     'name',
@@ -162,13 +168,22 @@ export class ProductionFilesComponent implements AfterViewInit {
 
   constructor() {
     effect(() => {
-      this.dataSource.data = this.datasource$();
+      const data = this.datasource$();
+      const ready = this.viewReady();
+      const loaded = this.uploadsQuery.isSuccess();
+
+      this.dataSource.data = data;
+
+      if (ready && loaded && !this.paginationRestored) {
+        queueMicrotask(() => this.restorePagination());
+      }
     });
   }
 
   ngAfterViewInit() {
     this.dataSource.paginator = this.paginator;
     this.dataSource.sort = this.sort;
+    this.viewReady.set(true);
   }
 
   clearFilters() {
@@ -192,5 +207,66 @@ export class ProductionFilesComponent implements AfterViewInit {
 
   getStatus(id: string) {
     return this.resultStore.getVerificationResult(id)?.status;
+  }
+
+  private getStoredPagination(): { pageIndex: number; pageSize: number } {
+    const fallback = { pageIndex: 0, pageSize: 5 };
+
+    try {
+      const stored = localStorage.getItem(this.paginationStorageKey);
+      if (!stored) return fallback;
+
+      const parsed = JSON.parse(stored) as Partial<typeof fallback>;
+      const allowedPageSizes = [5, 10, 25, 100];
+
+      if (
+        !Number.isInteger(parsed.pageIndex) ||
+        (parsed.pageIndex ?? -1) < 0 ||
+        !allowedPageSizes.includes(parsed.pageSize ?? 0)
+      ) {
+        return fallback;
+      }
+
+      return {
+        pageIndex: parsed.pageIndex!,
+        pageSize: parsed.pageSize!,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  private restorePagination(): void {
+    if (this.destroyRef.destroyed || this.paginationRestored) return;
+
+    const { pageIndex, pageSize } = this.paginationModel();
+    const lastPageIndex = Math.max(0, Math.ceil(this.dataSource.data.length / pageSize) - 1);
+
+    this.paginator.pageSize = pageSize;
+    this.paginator.pageIndex = Math.min(pageIndex, lastPageIndex);
+    this.paginationRestored = true;
+
+    this.paginator.page.emit({
+      pageIndex: this.paginator.pageIndex,
+      pageSize: this.paginator.pageSize,
+      length: this.dataSource.data.length,
+    });
+  }
+
+  protected onPageChange(event: PageEvent): void {
+    if (!this.paginationRestored) return;
+
+    const pagination = {
+      pageIndex: event.pageIndex,
+      pageSize: event.pageSize,
+    };
+
+    this.paginationModel.set(pagination);
+
+    try {
+      localStorage.setItem(this.paginationStorageKey, JSON.stringify(pagination));
+    } catch (error) {
+      console.warn('Could not save upload pagination:', error);
+    }
   }
 }

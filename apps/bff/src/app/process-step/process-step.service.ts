@@ -99,10 +99,14 @@ export class ProcessStepService {
     processType?: ProcessType,
   ): Promise<PaginatedDataDto<BatchDto>> {
     const userDetails = await this.userService.readUserWithCompany(userId);
-
+    const excludedProcessTypes = [
+      ProcessType.WATER_CONSUMPTION,
+      ProcessType.POWER_PRODUCTION,
+      ProcessType.HYDROGEN_PRODUCTION,
+    ];
     const payload = new ReadPaginatedProcessStepsPayload(
       userDetails.company.id,
-      new ProcessStepDataFilter(pageNumber, pageSize, batchId, processType),
+      new ProcessStepDataFilter(pageNumber, pageSize, batchId, processType, excludedProcessTypes),
     );
 
     const paginatedProcessSteps: PaginatedProcessStepEntity = await firstValueFrom(

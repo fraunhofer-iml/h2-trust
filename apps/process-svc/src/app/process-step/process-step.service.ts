@@ -250,6 +250,7 @@ export class ProcessStepService {
       undefined,
       payload.filter.processStepId,
       payload.filter.processType,
+      payload.filter.excludedProcessTypes,
     );
     return this.createProcessStepsPagination(processes, payload.filter.pageSize, payload.filter.pageNumber);
   }

@@ -79,6 +79,7 @@ export class ProcessStepRepository {
     period?: Date,
     batchId?: string,
     processType?: ProcessType,
+    excludedProcessTypes?: ProcessType[],
   ): Promise<ProcessStepEntity[]> {
     const predecessorsFilter: Prisma.BatchWhereInput =
       Array.isArray(predecessorProcessTypes) && predecessorProcessTypes.length > 0
@@ -121,14 +122,18 @@ export class ProcessStepRepository {
           lt: new Date(period.getFullYear(), period.getMonth() + 1, 1),
         }
       : {};
-
+    const processTypeWhereInput: Prisma.StringFilter = processType
+      ? { equals: processType }
+      : excludedProcessTypes?.length
+        ? { notIn: excludedProcessTypes }
+        : {};
     const processSteps = await this.prismaService.processStep
       .findMany({
         where: {
           batch: batchFilter,
           startedAt: periodWhereInput,
           executedBy: hydrogenUnitWhereInput,
-          type: processType ?? {},
+          type: processTypeWhereInput,
         },
         orderBy: { endedAt: 'desc' },
         ...processStepDeepQueryArgs,
